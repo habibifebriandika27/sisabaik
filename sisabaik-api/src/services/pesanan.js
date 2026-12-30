@@ -199,16 +199,6 @@ export function buatPesanan(data, pengguna) {
        WHERE ps.id=$1`,
       [id],
     );
-    // buat record pengambilan awal jika tabel mengharuskannya? aman mencoba insert sederhana bila ada
-    try {
-      const kode = `AMB-${id}-${Date.now().toString(36).toUpperCase()}`;
-      await client.query(
-        `INSERT INTO pengambilan (pesanan_id, kode, status) VALUES ($1,$2,'menunggu')`,
-        [id, kode],
-      );
-    } catch (_) {
-      // abaikan jika skema berbeda; detail akan tetap terbaca bila row ada
-    }
     return bacaDetail(id, client, pengguna);
   });
 }
@@ -233,7 +223,7 @@ export function aksiPesanan(id, pengguna, data) {
   return transaksi(async (client) => {
     const scope = cakupan(pengguna);
     const lock = await client.query(
-      `SELECT * FROM pesanan WHERE id=$1 AND ${scope.kolom}=$2 FOR UPDATE`,
+      `SELECT * FROM pesanan ps WHERE ps.id=$1 AND ${scope.kolom}=$2 FOR UPDATE`,
       [id, scope.id],
     );
     if (!lock.rowCount) {
@@ -256,7 +246,13 @@ export function aksiPesanan(id, pengguna, data) {
       if (pengguna.peran !== "penyedia" || row.status !== "dikonfirmasi") {
         throw new HttpError(409, "ORDER_STATE_CONFLICT", "Pesanan belum dapat ditandai siap.");
       }
-      await client.query(`UPDATE pesanan SET status='siap-diambil', siap_pada=$2 WHERE id=$1`, [id, sekarang]);
+      await client.query(`UPDATE pesanan SET status='siap-diambil', siap_pada=$2::timestamptz WHERE id=$1`, [id, sekarang]);
+      await client.query(
+        `INSERT INTO pengambilan (pesanan_id, kode, jadwal_pada, status)
+         VALUES ($1,$2,$3::timestamptz,'terjadwal')
+         ON CONFLICT (pesanan_id) DO UPDATE SET status='terjadwal', jadwal_pada=EXCLUDED.jadwal_pada, diambil_pada=NULL`,
+        [id, `AMB-${id}`, sekarang],
+      );
     } else if (aksi === "selesai") {
       if (pengguna.peran !== "penyedia" || row.status !== "siap-diambil") {
         throw new HttpError(409, "ORDER_STATE_CONFLICT", "Pesanan belum dapat diselesaikan.");
@@ -267,14 +263,16 @@ export function aksiPesanan(id, pengguna, data) {
       }
       const statusBayar = berbayar ? "dibayar" : (row.status_pembayaran === "gratis" ? "gratis" : "dibayar");
       await client.query(
-        `UPDATE pesanan SET status='selesai', selesai_pada=$2, status_pembayaran=$3,
-          dibayar_pada=CASE WHEN $3='dibayar' THEN $2 ELSE dibayar_pada END
+        `UPDATE pesanan SET status='selesai', selesai_pada=$2::timestamptz, status_pembayaran=$3::text,
+          dibayar_pada=CASE WHEN $3::text='dibayar' THEN $2::timestamptz ELSE dibayar_pada END
          WHERE id=$1`,
         [id, sekarang, statusBayar],
       );
       await client.query(
-        `UPDATE pengambilan SET status='diambil', diambil_pada=$2 WHERE pesanan_id=$1`,
-        [id, sekarang],
+        `INSERT INTO pengambilan (pesanan_id, kode, jadwal_pada, status, diambil_pada)
+         VALUES ($1,$2,$3::timestamptz,'diambil',$3::timestamptz)
+         ON CONFLICT (pesanan_id) DO UPDATE SET status='diambil', diambil_pada=$3::timestamptz`,
+        [id, `AMB-${id}`, sekarang],
       );
     } else if (aksi === "batal" || aksi === "tolak") {
       if (aksi === "tolak") {

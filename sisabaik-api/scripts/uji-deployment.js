@@ -45,12 +45,15 @@ try {
   for (const path of aset) {
     const r = await baca(path);
     assert.equal(r.status, 200, path);
-    assert.match(
-      r.headers.get("content-type") ?? "",
-      path.endsWith(".css") ? /text\/css/ : /javascript/,
-    );
+    const tipe = r.headers.get("content-type") ?? "";
+    if (path.endsWith(".css")) assert.match(tipe, /text\/css/);
+    else if (path.endsWith(".js")) assert.match(tipe, /javascript/);
+    else if (path.endsWith(".svg")) assert.match(tipe, /image\/svg\+xml/);
+    else if (/\.(woff2?|ttf|otf)$/.test(path)) assert.match(tipe, /font|octet-stream/);
+    else if (/\.(png|jpe?g|webp|gif|ico)$/.test(path)) assert.match(tipe, /image\//);
+    else assert.match(tipe, /javascript|css|image|font|octet-stream/);
   }
-  lulus("aset JavaScript dan CSS");
+  lulus("aset statis build");
 
   for (const [path, status] of [
     ["/api/tidak-ada", 404],

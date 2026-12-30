@@ -1,13 +1,11 @@
 import { ref, onUnmounted } from "vue";
 import { pesanError } from "../lib/api.js";
-
 export function useBaca(baca) {
   const data = ref(null);
   const sibuk = ref(false);
   const error = ref("");
   let controller;
   let urutan = 0;
-
   function batalkan() {
     urutan++;
     controller?.abort();
@@ -15,7 +13,6 @@ export function useBaca(baca) {
     data.value = null;
     error.value = "";
   }
-
   async function muat() {
     controller?.abort();
     controller = new AbortController();
@@ -35,11 +32,9 @@ export function useBaca(baca) {
       if (nomor === urutan) sibuk.value = false;
     }
   }
-
   onUnmounted(() => {
     urutan++;
     controller?.abort();
   });
-
   return { data, sibuk, error, muat, batalkan };
 }
