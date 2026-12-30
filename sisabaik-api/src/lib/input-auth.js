@@ -89,15 +89,16 @@ export async function penawaranSesiValid(body, pengguna, ubah = false) {
   if (ubah) kolom.push("versi");
   if (body && Object.hasOwn(body, "foto")) kolom.push("foto");
   objekValid(body, kolom);
-  const data = penawaranValid({ ...body, penyediaId: pengguna.penyediaId });
+  const { versi, foto, ...dasar } = body;
+  const data = penawaranValid({ ...dasar, penyediaId: pengguna.penyediaId });
   delete data.penyediaId;
   if (ubah) {
-    if (typeof body.versi !== "string" || !/^\d+$/.test(body.versi)) {
+    if (typeof versi !== "string" || !/^\d+$/.test(versi)) {
       salah("versi wajib berupa string digit.");
     }
-    data.versi = body.versi;
+    data.versi = versi;
   }
-  data.foto = await olahFoto(body?.foto);
+  data.foto = await olahFoto(foto);
   return data;
 }
 
@@ -111,7 +112,7 @@ export function pesananSesiValid(body, pengguna) {
 }
 
 export function aksiPesananValid(body) {
-  objekValid(body, ["aksi", "alasan", "pembayaranDiterima"]);
+  objekValid(body, ["aksi", "alasan", "pembayaranDiterima", "makananDiserahkan"]);
   const aksi = teksValid(body.aksi, "aksi", 1, 20);
   if (!["konfirmasi", "siap", "selesai", "batal", "tolak"].includes(aksi)) {
     salah("Aksi pesanan tidak dikenal.");
@@ -123,12 +124,24 @@ export function aksiPesananValid(body) {
     salah("alasan hanya untuk batal atau tolak.");
   }
   if (aksi === "selesai") {
+    if (typeof body.makananDiserahkan !== "boolean") {
+      salah("makananDiserahkan wajib boolean pada aksi selesai.");
+    }
+    if (body.makananDiserahkan !== true) {
+      salah("Konfirmasi bahwa makanan telah diserahkan diperlukan.");
+    }
     if (typeof body.pembayaranDiterima !== "boolean") {
       salah("pembayaranDiterima wajib boolean pada aksi selesai.");
     }
+    hasil.makananDiserahkan = body.makananDiserahkan;
     hasil.pembayaranDiterima = body.pembayaranDiterima;
-  } else if (body.pembayaranDiterima !== undefined) {
-    salah("pembayaranDiterima hanya untuk aksi selesai.");
+  } else {
+    if (body.pembayaranDiterima !== undefined) {
+      salah("pembayaranDiterima hanya untuk aksi selesai.");
+    }
+    if (body.makananDiserahkan !== undefined) {
+      salah("makananDiserahkan hanya untuk aksi selesai.");
+    }
   }
   return hasil;
 }

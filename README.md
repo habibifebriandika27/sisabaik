@@ -1,200 +1,246 @@
 # SisaBaik
 
-SisaBaik adalah proyek berkembang pada mata kuliah Pengembangan Web. Aplikasi ini dirancang untuk membantu penyedia
-memulihkan nilai stok makanan berlebih melalui penjualan dengan harga khusus atau penyaluran, sekaligus membantu
-masyarakat memperoleh makanan yang lebih terjangkau dan mengurangi limbah pangan.
+SisaBaik adalah proyek berkembang mata kuliah Pengembangan Web. Aplikasi ini membantu penyedia menawarkan makanan berlebih dengan harga khusus atau gratis, membantu pembeli memesan secara terjangkau, dan mencatat reservasi/pengambilan sebagai simulasi pengurangan limbah pangan.
 
-## Capaian Chapter 3
+## Status proyek
 
-- Mempertahankan semantic HTML dan formulir aksesibel dari Chapter 2.
-- Menerapkan CSS cascade, box model, dan custom properties.
-- Menggunakan Flexbox untuk navigasi dan kelompok tombol.
-- Menggunakan Grid untuk kartu penawaran dan bagian halaman.
-- Membangun layout mobile-first dengan media queries.
-- Memeriksa kontras, fokus keyboard, reflow, dan konsistensi visual.
+- Chapter 3: halaman statis responsif (artefak awal di root).
+- Chapter 5–8: backend Express + PostgreSQL, autentikasi JWT, otorisasi peran, kepemilikan data.
+- Chapter 9: prototipe komponen Vue.
+- Chapter 10: integrasi Vue dengan REST API, profil usaha, penawaran/foto, pesanan dua peran, pembayaran saat pengambilan, dashboard.
+- Chapter 11: persiapan pengujian, build produksi, konfigurasi cloud, script deployment check, dan dokumentasi bukti.
 
-## Halaman
+> Catatan struktur repo: backend ada di `sisabaik-api/`, frontend Vue ada di `frontend/`. File HTML/CSS/JS statis di root adalah artefak Chapter 2–3.
 
-- `index.html`: halaman informasi SisaBaik.
-- `daftar-penyedia.html`: formulir pendaftaran penyedia.
-- `tawarkan-makanan.html`: formulir penawaran makanan berlebih.
-- `styles.css`: sistem visual dan layout responsif untuk seluruh halaman.
+## Teknologi
 
-## Backend API (Chapter 5–8)
+- Frontend: Vue 3, Vue Router (hash history), Vite.
+- Backend: Node.js, Express 5, PostgreSQL (`pg`), JWT (`jsonwebtoken`), `bcryptjs`, `helmet`, `express-rate-limit`, `sharp`.
+- Database: PostgreSQL lokal (`sisabaik_dev`) dan PostgreSQL cloud (Neon) untuk deployment.
 
-Backend terpisah ada di folder `sisabaik-api`. Chapter 5 menambahkan server Express dan halaman penguji di `public`,
-Chapter 6 membentuk skema PostgreSQL, Chapter 7 menyambungkan route HTTP ke database, dan Chapter 8 menambahkan
-autentikasi, otorisasi berbasis peran, serta kepemilikan data.
+## Struktur penting
 
-### Prasyarat
-
-- Node.js 22 atau lebih baru dan npm.
-- PostgreSQL lokal dengan database `sisabaik_dev` beserta enam tabel Chapter 6 (`pengguna`, `penyedia`, `penawaran`,
-  `pesanan`, `detail_pesanan`, `pengambilan`). Jangan menjalankan ulang `database/01_schema.sql` karena bersifat DROP.
-- Salin `sisabaik-api/.env.example` menjadi `sisabaik-api/.env`, lalu isi `PGPASSWORD` dengan password PostgreSQL
-  lokal dan `JWT_SECRET` dengan 64 digit hex acak. `.env` diabaikan Git.
-
-Membuat `JWT_SECRET` (jalankan dari root proyek; jangan bagikan hasilnya):
-
+```text
+.
+├── frontend/                 # Vue 3 + Vite
+├── sisabaik-api/             # Express API + script DB + SQL
+│   ├── database/             # schema/migrasi SQL
+│   ├── docs/                 # kontrak API dan hasil uji chapter sebelumnya
+│   ├── scripts/              # init/migrasi/uji/verifikasi
+│   ├── src/                  # app, routes, services, middleware, db
+│   ├── .env.example
+│   ├── .env.cloud.example
+│   └── server.js
+├── docs/
+│   └── minggu12/             # bukti Chapter 11 (hasil uji, deploy, refleksi)
+└── README.md
 ```
+
+## Prasyarat
+
+- Node.js 24 (`>=24.12.0`) atau Node 22 (`^22.18.0`) sesuai engine frontend.
+- npm.
+- PostgreSQL lokal untuk pengembangan.
+- Akun Render + Neon (paket gratis) untuk deployment publik.
+
+## Konfigurasi lingkungan (lokal)
+
+Jalankan dari folder `sisabaik-api/`.
+
+1. Salin contoh env:
+
+```bash
+cd sisabaik-api
+cp .env.example .env
+```
+
+2. Isi `.env` lokal (tanpa membagikan nilainya):
+   - `PGHOST=localhost` atau `127.0.0.1`
+   - `PGPORT=5432`
+   - `PGDATABASE=sisabaik_dev`
+   - `PGUSER` / `PGPASSWORD` sesuai PostgreSQL lokal
+   - `PGSSL=disable`
+   - `JWT_SECRET` = 64 digit hex acak
+
+Contoh membuat JWT secret (jangan tempel ke laporan/chat publik):
+
+```bash
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-### Migrasi Chapter 8
+## Database lokal
 
-Dari folder `sisabaik-api`, terapkan migrasi sekali pada database yang sudah berisi data Chapter 6–7. Migrasi hanya
-menambah dua kolom dan tidak menghapus tabel atau data lama:
+Gunakan database lokal yang sudah berisi data Chapter 6–10. Jangan jalankan `database/01_schema.sql` pada data yang ingin dipertahankan (file itu berisi `DROP TABLE`).
 
-```
-psql -h localhost -U postgres -d sisabaik_dev -v ON_ERROR_STOP=1 -f database/07_auth.sql
-```
+Cek koneksi:
 
-Bila `psql` tidak tersedia, buka `database/07_auth.sql` melalui Query Tool pgAdmin dan jalankan. Periksa hasilnya:
-
-```
-SELECT column_name, data_type, is_nullable
-FROM information_schema.columns
-WHERE table_name='pengguna'
-AND column_name IN ('kata_sandi_hash','versi_token');
-```
-
-Akun seed lama tetap tersimpan, tetapi belum mempunyai hash sehingga belum dapat login. Daftarkan akun baru dengan
-email yang belum dipakai; registrasi tidak mengubah akun lama. Empat akun seed tidak wajib diberi kata sandi bersama.
-
-### Menjalankan server
-
-Seluruh perintah dijalankan dari folder `sisabaik-api`:
-
-```
-npm install
+```bash
+cd sisabaik-api
 npm run db:check -- 0
-npm run dev
 ```
 
-Server mendengarkan `http://127.0.0.1:3000`. Halaman penguji Chapter 7 tetap tersedia di `/`, halaman latihan
-autentikasi ada di `/auth.html`, dan endpoint kesehatan di `/api/health`. Server sengaja hanya mendengarkan
-`127.0.0.1`; jangan membuka port ke jaringan publik.
+Jika schema lama belum punya kolom auth/alur transaksi final, jalankan migrasi (tanpa reset/seed):
 
-### Akun, login, dan peran
-
-- `POST /api/auth/registrasi` membuat akun **pembeli** dengan kata sandi yang dipilih pengguna.
-- `POST /api/auth/registrasi-penyedia` membuat akun **penyedia** beserta profil usaha berstatus `menunggu` dalam satu
-  transaksi.
-- `POST /api/auth/login` mengembalikan JWT berumur 15 menit. Token disimpan di memori halaman latihan dan hilang saat
-  refresh.
-- `GET /api/auth/saya` membaca identitas dan status terbaru dari database.
-- `POST /api/auth/logout` menaikkan versi token akun sehingga **semua** token lama ditolak, termasuk token dari tab
-  lain.
-
-Penyedia yang belum ditinjau tetap dapat login dan membaca profil sendiri, tetapi belum dapat mengelola penawaran atau
-membaca pesanan. Pengelola meninjau usaha melalui script operator (bukan endpoint publik):
-
-```
-npm run penyedia:verifikasi -- rina.baru@example.test
-npm run penyedia:verifikasi -- rina.baru@example.test --tolak
+```bash
+npm run db:migrate
 ```
 
-Pelanggan tidak memperoleh field `peran`, `penyediaId`, atau `statusVerifikasi` pada body registrasi. Server yang
-menentukan identitas, peran, dan status verifikasi.
+Untuk database lokal kosong yang ingin diinisialisasi dari nol (bukan Neon/cloud):
 
-### Kontrak bisnis Chapter 8
-
-- Body `POST/PUT /api/penawaran` tidak memuat `penyediaId`; server mengambilnya dari profil akun yang login.
-- Body `POST /api/pesanan` hanya memuat `items`; `emailPembeli` dari Chapter 7 ditolak dan `pembeliId` diambil dari
-  token.
-- `GET /api/penawaran` hanya menampilkan penawaran aktif, stok positif, belum berakhir, serta penyedia aktif dan
-  terverifikasi.
-- `GET /api/penawaran/milik-saya` menampilkan seluruh status milik penyedia yang login.
-- `PUT/DELETE /api/penawaran/:id` memeriksa `penyedia_id` di query, bukan hanya di antarmuka.
-- `GET /api/pesanan` dan `/api/pesanan/:id` dibatasi pada pesanan milik pembeli atau pesanan yang ditujukan kepada
-  profil penyedia. `COUNT` dan `SELECT` memakai cakupan yang sama.
-
-Kontrak lengkap ada di `sisabaik-api/docs/API.md`.
-
-### Script uji
-
-Jalankan server pada satu terminal, lalu pada terminal kedua dari folder `sisabaik-api`:
-
-```
-npm run auth:test
+```bash
+npm run db:init
 ```
 
-`npm run auth:test` membuat dua penyedia dan dua pembeli baru dengan kata sandi acak, meninjau penyedia melalui fungsi
-operator, lalu memeriksa token, peran, kepemilikan, snapshot harga, logout semua sesi, dan penolakan akses. Script tidak
-mencetak JWT, kata sandi, atau hash. Bila port diubah, berikan URL sebagai argumen:
+## Menjalankan mode pengembangan
 
-```
-npm run auth:test -- http://127.0.0.1:3001
-```
+Gunakan dua terminal.
 
-`npm run api:test:chapter7` dan `scripts/uji-konkurensi.js` adalah bukti historis kontrak sebelum login. Keduanya akan
-memperoleh 401/400 pada Chapter 8 dan tidak dipakai sebagai uji utama chapter ini.
+Terminal 1 (backend, dari `sisabaik-api/`):
 
-Hasil uji aktual dicatat di `sisabaik-api/docs/hasil-uji-chapter8.md`.
-
-### Environment variables
-
-`.env.example` hanya memuat nama variabel tanpa nilai rahasia:
-
-| Variabel | Keterangan |
-| --- | --- |
-| `PORT` | Port HTTP lokal, default 3000 |
-| `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` | Koneksi PostgreSQL lokal |
-| `JWT_SECRET` | 64 digit hex acak; wajib, tidak boleh masuk Git atau frontend |
-
-Jangan menaruh `JWT_SECRET` di `public`, `VITE_*`, laporan, atau screenshot. Pastikan `git check-ignore .env`
-menunjukkan `.env` diabaikan.
-
-### Batas Chapter 8
-
-Chapter ini menyelesaikan fondasi akun dan otorisasi. Belum ada peran admin, panel admin web, pembayaran, pembatalan,
-konfirmasi/serah terima, endpoint `pengambilan`, foto opsional, reset password, verifikasi email, MFA, refresh token,
-maupun dashboard akhir. API hanya untuk latihan lokal dengan data fiktif dan belum aman untuk publik.
-
-## Frontend Vue (Chapter 9)
-
-Chapter 9 menambahkan folder `frontend` berisi antarmuka SisaBaik berbasis Vue 3 dan Vite. Frontend ini memakai
-fixture di memori dan **belum** memanggil REST API; backend `sisabaik-api` tetap berdiri sendiri dan tidak berubah.
-Data akun, penawaran, serta status penyedia pada backend Chapter 8 tidak dipakai oleh latihan ini.
-
-### Prasyarat
-
-- Node.js 22.18.0 atau lebih baru pada seri 22, atau Node.js 24.12.0 atau lebih baru.
-- npm dan browser modern.
-
-### Menjalankan frontend
-
-Seluruh perintah frontend dijalankan dari folder `frontend`:
-
-```
-cd frontend
+```bash
 npm install
 npm run dev
 ```
 
-Server pengembangan mendengarkan `http://127.0.0.1:5173`. Hasil build diperiksa dengan:
+Terminal 2 (frontend, dari `frontend/`):
 
+```bash
+npm install
+npm run dev
 ```
+
+- Frontend dev: `http://127.0.0.1:5173/#/`
+- Backend API: `http://127.0.0.1:3000`
+- Proxy Vite meneruskan `/api` ke backend saat mode dev.
+
+## Build dan jalankan mode produksi lokal
+
+Dari `sisabaik-api/`:
+
+```bash
 npm run build
-npm run preview
+npm run start:local
 ```
 
-Preview mendengarkan `http://127.0.0.1:4173`. Folder `frontend/node_modules` dan `frontend/dist` diabaikan Git,
-sedangkan `frontend/package-lock.json` disimpan.
+- `npm run build` membangun frontend ke `frontend/dist`.
+- `npm run start:local` memakai `.env` lokal, memaksa `NODE_ENV=production`, `HOST=127.0.0.1`, `TRUST_PROXY_HOPS=0`, lalu menjalankan server.
+- Buka: `http://127.0.0.1:3000/#/`
+- Health check: `http://127.0.0.1:3000/healthz` dan `http://127.0.0.1:3000/api/health`
 
-### Struktur dan aset
+## Deployment (Render + Neon)
 
-- `src/App.vue`: state bersama, katalog, filter, mode tampilan, dan handler anak.
-- `src/components/`: `KartuPenawaran.vue`, `FilterPenawaran.vue`, `FormPenawaran.vue`, dan `Ikon.vue`.
-- `src/data/penawaran-latihan.js`: enam fixture dengan bentuk field DTO Chapter 8.
-- `src/lib/`: format rupiah/waktu, ketersediaan, visual kategori, dan validator form.
-- `src/assets/`: empat SVG lokal (`brand-mark.svg`, `food-bread.svg`, `food-bowl.svg`, `food-produce.svg`).
+### 1. Siapkan database Neon
 
-Tidak ada CDN gambar, paket ikon, atau file font biner. Font memakai font sistem. Semua perubahan state hanya
-berada di memori browser; refresh mengembalikan enam fixture awal. Pemilih Tampilan pada header hanyalah
-demonstrasi state lokal, bukan autentikasi atau otorisasi.
+- Buat project Neon Free terpisah untuk demo.
+- Ambil koneksi PostgreSQL direct connection.
+- Salin `sisabaik-api/.env.cloud.example` menjadi `sisabaik-api/.env.cloud` dan isi nilainya secara privat.
+- Pastikan `PGSSL=require` dan `CLOUD_CONFIRM_DATABASE` sama dengan `PGDATABASE`.
+
+Inisialisasi schema cloud (database baru kosong, tanpa seed):
+
+```bash
+cd sisabaik-api
+npm run db:init:cloud
+```
+
+Jika database cloud sudah berisi tabel dan butuh migrasi:
+
+```bash
+npm run db:migrate:cloud
+```
+
+Jangan jalankan `database/01_schema.sql` atau init ulang pada database yang sudah berisi data.
+
+### 2. Deploy Render Web Service
+
+Pengaturan yang dipakai (repo ini):
+
+- Root Directory: `sisabaik-api` (karena `package.json` backend ada di folder ini)
+- Build Command: `npm ci && npm --prefix ../frontend ci --include=dev && npm run build`
+- Start Command: `npm start`
+- Health Check Path: `/healthz`
+- Instance: Free
+
+Environment variables Render (nilai rahasia diisi di dashboard, bukan di Git):
+
+- `NODE_ENV=production`
+- `NODE_VERSION=24`
+- `HOST=0.0.0.0`
+- `TRUST_PROXY_HOPS=1`
+- `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`
+- `PGSSL=require`
+- `JWT_SECRET` (acak 64 hex, khusus cloud)
+
+Catatan: `PORT` disediakan Render. Jangan menaruh rahasia di `VITE_*`.
+
+### 3. URL publik
+
+- URL publik: _isi dengan URL Render milik kamu setelah deployment berhasil_
+- Bukti deploy/uji: lihat `docs/minggu12/bukti-deploy.md`.
+
+## Pendaftaran dan peninjauan penyedia
+
+- Pembeli/penyedia mendaftar lewat halaman `#/daftar` (kata sandi dipilih pengguna sendiri).
+- Penyedia baru berstatus `menunggu` dan belum bisa mengelola penawaran sampai diverifikasi.
+- Verifikasi penyedia dilakukan oleh pengelola lewat CLI (bukan endpoint publik):
+
+```bash
+cd sisabaik-api
+npm run penyedia:verifikasi -- email-penyedia@example.test
+npm run penyedia:verifikasi:cloud -- email-penyedia@example.test
+```
+
+Setelah verifikasi, penyedia menekan "Periksa status" di halaman Profil usaha.
+
+## Kontrak bisnis penting
+
+- Autentikasi: JWT Bearer (15 menit), token disimpan di memori frontend (reload = perlu login ulang).
+- Kepemilikan/peran dicek backend; `penyediaId`/`emailPembeli` tidak dipercaya dari body.
+- Reservasi mengurangi stok sekali; pembatalan/penolakan yang sah mengembalikan stok sekali.
+- Konfirmasi/siap-diambil/selesai tidak mengurangi stok lagi.
+- Pembayaran dicatat saat pengambilan (`dibayar` untuk berbayar, `gratis` untuk penawaran gratis). Tidak ada payment gateway.
+
+## Definisi metrik dashboard
+
+- `nilaiPemesanan`/`unitDipesan`: pesanan tidak dibatalkan (reservasi), belum bukti pengambilan/pembayaran.
+- `unitTersalurkan`: kuantitas pesanan selesai dengan pengambilan `diambil` dan `diambil_pada` terisi.
+- `nilaiTransaksiSelesai`: nilai snapshot pesanan yang memenuhi bukti pengambilan.
+- `nilaiNormalTersalurkan`: nilai harga normal snapshot untuk unit yang tersalurkan.
+- `totalBelanja`: belanja pembeli untuk pesanan selesai + pengambilan tercatat + pembayaran `dibayar`/`gratis`.
+- `pendapatanDiterima`: penerimaan penyedia dari pesanan miliknya yang memenuhi syarat selesai/pengambilan/pembayaran.
+- `penghematanPembeli`/`diskonDiberikan`: selisih nilai normal snapshot dan nilai transaksi untuk pesanan selesai/lunas (label sesuai peran).
+- `penghematanBiayaPenjual`: `null` (belum dihitung; bukan 0).
+
+Semua angka adalah simulasi data uji, bukan dampak nyata.
+
+## Batas fitur
+
+- Tanpa payment gateway/pembayaran daring.
+- Tanpa verifikasi email, reset password, MFA, refresh token.
+- Tanpa dashboard admin web (peninjauan penyedia via CLI).
+- Token frontend hanya di memori.
+- Deployment gratis memiliki batas (cold start/sleep, storage sementara, kuota Neon).
+
+## Pengujian
+
+Dari `sisabaik-api/`:
+
+```bash
+# cek koneksi DB lokal
+npm run db:check -- 0
+
+# uji deployment lokal (server build harus jalan di port 3000)
+npm run deploy:test -- http://127.0.0.1:3000
+
+# regresi workflow (pakai DB lokal yang dikonfigurasi)
+npm run workflow:test
+```
+
+Dokumentasi uji Chapter 11:
+- `docs/minggu12/hasil-uji.md`
+- `docs/minggu12/bukti-deploy.md`
+- `docs/minggu12/refleksi.md`
 
 ## Integritas akademik
 
-Pengerjaan proyek berkembang mengikuti kebijakan mata kuliah. Mahasiswa wajib mampu menjelaskan setiap elemen dan
-atribut yang digunakan, termasuk alur token, pemeriksaan peran, dan kepemilikan data.
+Mahasiswa wajib mampu menjelaskan setiap bagian kode, konfigurasi, alur autentikasi/otorisasi, transaksi stok, deployment, dan bukti pengujian. Jangan memasukkan rahasia atau data sensitif ke repo/laporan publik.

@@ -1,5 +1,4 @@
 import { bacaToken, versiSesi, hapusSesi, sesi } from "./sesi.js";
-
 export class ApiError extends Error {
   constructor(status, code, message) {
     super(message);
@@ -7,12 +6,12 @@ export class ApiError extends Error {
     this.code = code;
   }
 }
-
 export async function api(path, opsi = {}) {
   const { method = "GET", body, auth = false, signal } = opsi;
   const versiAwal = versiSesi();
   const token = auth ? bacaToken() : "";
   if (auth && (!token || sesi.keluar)) {
+    // Logout sendiri masih boleh mengirim token.
     if (!(path === "/api/auth/logout" && token)) {
       throw new ApiError(401, "AUTH_REQUIRED", "Silakan login lagi.");
     }
@@ -46,9 +45,11 @@ export async function api(path, opsi = {}) {
     throw new ApiError(
       0,
       "NETWORK_ERROR",
-      "Koneksi atau respons bermasalah. Periksa layanan dan coba muat ulang.",
+      "Koneksi atau respons bermasalah. Periksa layanan " +
+        "dan coba muat ulang.",
     );
   }
+  // Respons dari sesi lama tidak boleh mengubah sesi baru.
   if (auth && versiAwal !== versiSesi()) {
     throw new DOMException("Sesi telah berubah.", "AbortError");
   }
@@ -72,7 +73,6 @@ export async function api(path, opsi = {}) {
   }
   return hasil;
 }
-
 export function pesanError(error) {
   return error instanceof ApiError
     ? `${error.status || "Koneksi"} ${error.code}: ${error.message}`

@@ -1,13 +1,11 @@
 <script setup>
 import Ikon from "./Ikon.vue";
-
 const props = defineProps({
   meta: { type: Object, required: true },
   sibuk: { type: Boolean, default: false },
 });
 const emit = defineEmits(["halaman"]);
 </script>
-
 <template>
   <nav class="paginasi" aria-label="Halaman hasil">
     <button
